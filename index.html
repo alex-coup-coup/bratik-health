@@ -3,7 +3,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#10152b">
 <title>Братик — дневник здоровья</title>
@@ -52,23 +52,6 @@ small { color: #b7c0de; }
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-.bar {
-  height: 14px;
-  background: #343e60;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.fill {
-  height: 100%;
-  background: #a99aff;
-}
-.day {
-  display: grid;
-  grid-template-columns: 55px 1fr 85px;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0;
-}
 strong { font-size: 26px; }
 textarea {
   width: 100%;
@@ -76,18 +59,42 @@ textarea {
   margin-top: 12px;
 }
 </style>
+<link rel="stylesheet" href="health.css?v=2">
 </head>
 <body>
 
-<h1>🌙 Братик — дневник здоровья</h1>
-<small>Твой личный помощник сна</small>
+<header><small>БРАТИК · 2.0</small><h1>Здоровье</h1></header>
+<nav aria-label="Разделы">
+<button type="button" data-tab="home"><span aria-hidden="true">⌂</span>Главная</button>
+<button type="button" data-tab="diary"><span aria-hidden="true">▤</span>Дневник</button>
+<button type="button" data-tab="reports"><span aria-hidden="true">▥</span>Отчёты</button>
+<button type="button" data-tab="settings"><span aria-hidden="true">⚙</span>Настройки</button>
+</nav>
+<main>
+<div id="home" class="view">
+<section aria-label="Календарная неделя">
+<div class="week-head"><button id="prev" aria-label="Предыдущая неделя">‹</button><h2 id="week" aria-live="polite"></h2><button id="next" aria-label="Следующая неделя">›</button></div>
+<div id="calendar"></div>
+<button id="today" class="today-button" type="button">Сегодня</button>
+</section>
+<div class="metrics">
+<section class="sleep"><h2>☾ Сон</h2><strong id="sleepValue">—</strong><small id="sleepDetail"></small><button id="record">Записать данные</button></section>
+<div id="metrics" class="metric-grid"></div>
+</div>
+<section id="recordMenu" hidden aria-labelledby="recordTitle">
+<h2 id="recordTitle">Что записать?</h2>
+<div id="recordOptions"></div>
+</section>
+<section><h2>Сон за неделю</h2><div id="homeChart"></div></section>
+</div>
 
-<section>
+<div id="diary" class="view" hidden><section>
 <h2>📝 Запись за ночь</h2>
 
 <label>Дата пробуждения</label>
 <input id="date" type="date">
 
+<div id="sleepFields">
 <div class="pair">
   <div>
     <label>Примерно уснул</label>
@@ -117,16 +124,22 @@ textarea {
   <option>Усталость</option>
   <option>Сильная усталость</option>
 </select>
+</div>
 
+<h2 id="metricTitle">Показатели дня</h2>
+<div id="metricFields" class="pair"></div>
 <button id="save">Сохранить запись</button>
 <button id="del" style="background:#343e60">
-  Удалить запись за выбранную дату
+  Удалить запись сна за выбранную дату
 </button>
 <p id="status" role="status"></p>
 </section>
+</div>
 
-<section>
-<h2>📊 Последние 7 дней</h2>
+<div id="reports" class="view" hidden><section>
+<h2>Отчёт за неделю</h2>
+<div class="week-head"><button id="reportPrev" aria-label="Предыдущая неделя">‹</button><p id="reportWeek" aria-live="polite"></p><button id="reportNext" aria-label="Следующая неделя">›</button></div>
+<button id="reportToday" class="today-button" type="button">Сегодня</button>
 <small>Средняя продолжительность сна</small>
 <p><strong id="avg">—</strong></p>
 <p id="coverage"></p>
@@ -134,10 +147,15 @@ textarea {
 <p id="advice"></p>
 <button id="copy">Скопировать отчёт для Братика</button>
 </section>
+</div>
 
-<section>
+<div id="settings" class="view" hidden><section>
+<h2>Оформление</h2>
+<label for="theme">Тема</label>
+<select id="theme"><option value="system">Системная</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select>
+</section><section>
 <h2>💾 Резервная копия</h2>
-<button id="export">Скачать историю (JSON)</button>
+<button id="export">Скачать полную копию (JSON)</button>
 <label>Импорт истории</label>
 <input id="import" type="file" accept=".json,application/json">
 <p id="backupStatus" role="status"></p>
@@ -149,19 +167,77 @@ textarea {
 Оценки сна приблизительные и не являются
 медицинскими измерениями.
 </small>
+</div>
+</main>
 
+<script src="week.js"></script>
+<script src="icons.js?v=2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const key = 'bratik-sleep-v1';
 
 let data = {};
+const metricKey = 'bratik-metrics-v2';
+const metrics = [
+  ['pulse', 'Пульс', 'уд/мин', 'rose'],
+  ['steps', 'Шаги', 'шагов', 'green'],
+  ['calories', 'Калории', 'ккал', 'orange'],
+  ['water', 'Вода', 'мл', 'blue']
+];
+let daily = {};
+try { daily = JSON.parse(localStorage.getItem(metricKey) || '{}') || {}; } catch {}
+let selected = HealthWeek.today();
+let monday = HealthWeek.monday(selected);
+let quick = null;
+
+function openDiary(metric = null) {
+  quick = metric;
+  $('sleepFields').hidden = Boolean(metric && metric !== 'sleep');
+  $('del').hidden = Boolean(metric);
+  $('metricTitle').hidden = metric === 'sleep';
+  for (const [id] of metrics) $(id).parentElement.hidden = Boolean(metric && metric !== id);
+  $('recordMenu').hidden = true;
+  $('record').setAttribute('aria-expanded', 'false');
+  $('status').textContent = '';
+  load();
+  showTab('diary');
+  if (metric) $(metric === 'sleep' ? 'start' : metric).focus();
+}
+
+function showTab(id) {
+  for (const view of document.querySelectorAll('.view')) view.hidden = view.id !== id;
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    if (button.dataset.tab === id) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+for (const button of document.querySelectorAll('[data-tab]')) {
+  button.querySelector('span').replaceChildren(healthIcon(button.dataset.tab));
+  button.onclick = () => button.dataset.tab === 'diary' ? openDiary() : showTab(button.dataset.tab);
+}
+document.querySelector('.sleep h2').replaceChildren(healthIcon('sleep'), 'Сон');
+showTab('home');
+try { $('theme').value = localStorage.getItem('bratik-theme-v2') || 'system'; } catch {}
+function applyTheme() {
+  document.documentElement.dataset.theme = $('theme').value || 'system';
+}
+$('theme').onchange = () => {
+  applyTheme();
+  try { localStorage.setItem('bratik-theme-v2', $('theme').value); } catch {}
+};
+applyTheme();
+for (const [id, label, unit] of metrics) {
+  const field = document.createElement('label');
+  field.textContent = `${label}, ${unit}`;
+  const input = document.createElement('input');
+  Object.assign(input, { id, type: 'number', min: id === 'pulse' ? '1' : '0', step: '1' });
+  field.append(input);
+  $('metricFields').append(field);
+}
 
 try {
   data = JSON.parse(localStorage.getItem(key) || '{}');
 } catch {}
-
-const iso = d =>
-  `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
 const fmt = m =>
   `${Math.floor(m/60)} ч ${m%60} м`;
@@ -171,19 +247,58 @@ const mins = s => {
   return h*60+m;
 };
 
-$('date').value = iso(new Date());
+$('date').value = selected;
 
 function load() {
   let r = data[$('date').value];
 
-  $('start').value = r?.start || '22:15';
-  $('end').value = r?.end || '07:05';
+  $('start').value = r?.start || '';
+  $('end').value = r?.end || '';
   $('wakes').value = r?.wakes ?? 0;
   $('awake').value = r?.awake ?? 0;
   $('mood').value = r?.mood || 'Нормальное';
+  for (const [id] of metrics) $(id).value = daily[$('date').value]?.[id] ?? '';
 }
 
-$('date').onchange = load;
+$('date').onchange = () => {
+  if (!$('date').value) return;
+  selected = $('date').value;
+  monday = HealthWeek.monday(selected);
+  load();
+  render();
+};
+
+function chooseDay(date) {
+  selected = date;
+  $('date').value = date;
+  load();
+  render();
+}
+function shiftWeek(offset) {
+  monday = HealthWeek.add(monday, offset);
+  chooseDay(HealthWeek.add(selected, offset));
+}
+$('prev').onclick = $('reportPrev').onclick = () => shiftWeek(-7);
+$('next').onclick = $('reportNext').onclick = () => shiftWeek(7);
+$('today').onclick = $('reportToday').onclick = () => {
+  const date = HealthWeek.today();
+  monday = HealthWeek.monday(date);
+  chooseDay(date);
+};
+$('record').setAttribute('aria-controls', 'recordMenu');
+$('record').setAttribute('aria-expanded', 'false');
+for (const [id, label] of [['sleep', 'Сон'], ...metrics]) {
+  const option = document.createElement('button');
+  option.append(healthIcon(id), label);
+  option.onclick = () => openDiary(id);
+  $('recordOptions').append(option);
+}
+$('record').onclick = () => {
+  const menu = $('recordMenu');
+  menu.hidden = !menu.hidden;
+  $('record').setAttribute('aria-expanded', String(!menu.hidden));
+  if (!menu.hidden) $('recordOptions').firstElementChild.focus();
+};
 
 function persist() {
   try {
@@ -203,37 +318,68 @@ $('save').onclick = () => {
 
   let span = (mins(end)-mins(start)+1440)%1440;
 
-  if (
-    !date || !start || !end ||
+  const hasSleep = quick === 'sleep' || (!quick && Boolean(start || end));
+  const metricFields = quick === 'sleep' ? [] : metrics.filter(([id]) => !quick || id === quick);
+  const values = {};
+  for (const [id] of metricFields) {
+    if (!$(id).validity.valid) {
+      $('status').textContent = 'Проверь показатели дня.';
+      return;
+    }
+    if ($(id).value !== '') values[id] = Number($(id).value);
+  }
+  if (!date || (!hasSleep && !Object.keys(values).length) || (hasSleep && (
+    !start || !end ||
     !Number.isInteger(wakes) || wakes < 0 ||
     !Number.isInteger(awake) || awake < 0 ||
     awake >= span
-  ) {
+  ))) {
     $('status').textContent =
-      'Проверь время и количество минут бодрствования.';
+      quick && quick !== 'sleep' ? 'Укажи значение показателя.' : 'Проверь время и количество минут бодрствования.';
     return;
   }
 
-  data[date] = {
+  const previous = data;
+  if (hasSleep) data = {...data, [date]: {
     start,
     end,
     wakes,
     awake,
     mood: $('mood').value,
     total: span-awake
-  };
-
-  $('status').textContent = persist()
-    ? 'Запись сохранена ✓'
-    : 'Не удалось сохранить запись';
+  }};
+  if (hasSleep && !persist()) {
+    data = previous;
+    $('status').textContent = 'Не удалось сохранить сон.';
+    return;
+  }
+  if (quick === 'sleep') {
+    $('status').textContent = 'Запись сохранена ✓';
+    render();
+    return;
+  }
+  const nextDaily = {...daily, [date]: quick ? {...daily[date], ...values} : values};
+  try {
+    localStorage.setItem(metricKey, JSON.stringify(nextDaily));
+    daily = nextDaily;
+    $('status').textContent = 'Запись сохранена ✓';
+  } catch {
+    $('status').textContent = hasSleep ? 'Сон сохранён. Показатели сохранить не удалось.' : 'Не удалось сохранить показатели.';
+  }
 
   render();
 };
 
 $('del').onclick = () => {
-  if (confirm('Удалить запись за эту дату?')) {
+  if (confirm('Удалить запись сна за эту дату?')) {
+    const previous = data;
+    data = {...data};
     delete data[$('date').value];
-    persist();
+    if (!persist()) {
+      data = previous;
+      $('status').textContent = 'Не удалось удалить запись сна.';
+      return;
+    }
     load();
     render();
   }
@@ -242,13 +388,35 @@ $('del').onclick = () => {
 let report = '';
 
 function render() {
-  let rows = [];
-  let d = new Date();
-
-  for (let i=6; i>=0; i--) {
-    let x = new Date(d);
-    x.setDate(d.getDate()-i);
-    rows.push([iso(x),data[iso(x)]]);
+  const rows = HealthWeek.days(monday).map(date => [date, data[date]]);
+  const dateLabel = date => date.split('-').reverse().join('.');
+  const period = `${dateLabel(monday)} — ${dateLabel(rows[6][0])} · МСК`;
+  $('week').textContent = $('reportWeek').textContent = period;
+  $('calendar').replaceChildren();
+  const today = HealthWeek.today();
+  rows.forEach(([date, record], index) => {
+    const button = document.createElement('button');
+    button.textContent = `${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][index]} ${date.slice(8)}`;
+    button.setAttribute('aria-pressed', String(date === selected));
+    if (date === today) button.setAttribute('aria-current', 'date');
+    if (record || Object.keys(daily[date] || {}).length) button.classList.add('has-entry');
+    button.onclick = () => chooseDay(date);
+    $('calendar').append(button);
+  });
+  const sleep = data[selected];
+  $('sleepValue').textContent = sleep ? fmt(sleep.total) : 'Нет данных';
+  $('sleepDetail').textContent = sleep ? `${sleep.start}–${sleep.end} · ${dateLabel(selected)}` : dateLabel(selected);
+  $('metrics').replaceChildren();
+  for (const [id, name, unit, color] of metrics) {
+    const card = document.createElement('section');
+    card.className = color;
+    const heading = document.createElement('h2');
+    heading.append(healthIcon(id), name);
+    const value = document.createElement('strong');
+    const number = daily[selected]?.[id];
+    value.textContent = number == null ? 'Нет данных' : `${number.toLocaleString('ru-RU')} ${unit}`;
+    card.append(heading, value);
+    $('metrics').append(card);
   }
 
   let valid = rows.filter(x=>x[1]);
@@ -267,24 +435,10 @@ function render() {
   $('coverage').textContent =
     `Заполнено ${valid.length} из 7 ночей`;
 
-  $('chart').replaceChildren();
-
-  for (let [date,r] of rows) {
-    let el = document.createElement('div');
-    el.className = 'day';
-
-    el.innerHTML = `
-      <small>${date.slice(8)}.${date.slice(5,7)}</small>
-      <div class="bar">
-        <div class="fill"
-          style="width:${r?Math.min(100,r.total/540*100):0}%">
-        </div>
-      </div>
-      <small>${r?fmt(r.total):'Нет данных'}</small>
-    `;
-
-    $('chart').append(el);
-  }
+  renderSleepChart($('chart'), rows, dateLabel);
+  renderSleepChart($('homeChart'), rows, dateLabel);
+  $('copy').textContent = 'Скопировать отчёт для Братика';
+  $('reportFallback')?.remove();
 
   $('advice').textContent = !valid.length
     ? 'Добавь первую запись.'
@@ -294,7 +448,7 @@ function render() {
 
   report =
     'Братик — отчёт ручного дневника сна\n' +
-    'Последние 7 дней\n' +
+    period + '\n' +
     rows.map(([d,r]) =>
       d + ': ' +
       (r
@@ -305,12 +459,53 @@ function render() {
     '\n' + $('coverage').textContent;
 }
 
+function renderSleepChart(container, rows, dateLabel) {
+  const max = Math.max(540, ...rows.map(([, entry]) => entry?.total ?? 0));
+  const columns = document.createElement('div');
+  columns.className = 'sleep-columns';
+  const detail = document.createElement('p');
+  detail.className = 'sleep-chart-detail';
+  detail.setAttribute('role', 'status');
+  detail.textContent = 'Нажмите на день, чтобы увидеть длительность';
+
+  rows.forEach(([date, entry], index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const duration = entry ? fmt(entry.total) : 'Нет записи';
+    const description = `${dateLabel(date)} · ${duration}`;
+    button.setAttribute('aria-label', description);
+    button.setAttribute('aria-pressed', 'false');
+    const track = document.createElement('span');
+    track.className = 'sleep-track';
+    track.setAttribute('aria-hidden', 'true');
+    const bar = document.createElement('span');
+    bar.className = entry ? 'sleep-bar' : 'sleep-missing';
+    if (entry) bar.style.height = `max(3px, ${entry.total / max * 100}%)`;
+    track.append(bar);
+    const label = document.createElement('span');
+    label.textContent = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'][index];
+    button.append(track, label);
+    button.onclick = () => {
+      columns.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-pressed', 'true');
+      detail.textContent = description;
+    };
+    columns.append(button);
+  });
+  const legend = document.createElement('small');
+  legend.textContent = 'Пунктир — нет записи';
+  container.replaceChildren(detail, columns, legend);
+}
+
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(report);
     $('copy').textContent = 'Скопировано ✓';
   } catch {
-    let t = document.createElement('textarea');
+    let t = $('reportFallback') || document.createElement('textarea');
+    t.id = 'reportFallback';
+    t.readOnly = true;
+    t.setAttribute('aria-label', 'Текст отчёта');
     t.value = report;
     $('copy').after(t);
     t.select();
@@ -319,7 +514,7 @@ $('copy').onclick = async () => {
 
 $('export').onclick = () => {
   const blob = new Blob(
-    [JSON.stringify(data,null,2)],
+    [JSON.stringify({ version: 2, sleep: data, metrics: daily }, null, 2)],
     {type:'application/json'}
   );
 
@@ -327,10 +522,17 @@ $('export').onclick = () => {
   const a = document.createElement('a');
 
   a.href = url;
-  a.download = 'bratik-sleep-backup.json';
+  a.download = 'bratik-health-backup.json';
   a.click();
 
   setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+
+const isBackupObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const isBackupDate = value => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 
 $('import').onchange = async () => {
@@ -340,17 +542,17 @@ $('import').onchange = async () => {
 
     const obj = JSON.parse(await f.text());
 
-    if (!obj || typeof obj !== 'object' ||
-        Array.isArray(obj)) {
-      throw Error();
-    }
+    if (!isBackupObject(obj)) throw Error();
+    const full = Object.hasOwn(obj, 'version');
+    if (full && (obj.version !== 2 || !isBackupObject(obj.sleep) ||
+        !isBackupObject(obj.metrics))) throw Error();
 
     const clean = {};
 
-    for (const [d,r] of Object.entries(obj)) {
+    for (const [d,r] of Object.entries(full ? obj.sleep : obj)) {
       if (
-        !/^\d{4}-\d{2}-\d{2}$/.test(d) ||
-        !r ||
+        !isBackupDate(d) ||
+        !isBackupObject(r) ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.start) ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(r.end) ||
         !Number.isInteger(r.wakes) ||
@@ -374,14 +576,32 @@ $('import').onchange = async () => {
       };
     }
 
-    const old = data;
-
-    data = {...clean,...data};
-
-    if (!persist()) {
-      data = old;
-      throw Error();
+    const nextSleep = {...clean, ...data};
+    const nextMetrics = {...daily};
+    if (full) {
+      for (const [date, entry] of Object.entries(obj.metrics)) {
+        if (!isBackupDate(date) || !isBackupObject(entry)) throw Error();
+        const values = {};
+        for (const [id, value] of Object.entries(entry)) {
+          if (!metrics.some(([known]) => known === id) || !Number.isInteger(value) ||
+              value < (id === 'pulse' ? 1 : 0)) throw Error();
+          values[id] = value;
+        }
+        nextMetrics[date] = {...values, ...daily[date]};
+      }
     }
+
+    const previousSleep = localStorage.getItem(key);
+    localStorage.setItem(key, JSON.stringify(nextSleep));
+    try {
+      if (full) localStorage.setItem(metricKey, JSON.stringify(nextMetrics));
+    } catch (error) {
+      if (previousSleep === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previousSleep);
+      throw error;
+    }
+    data = nextSleep;
+    daily = nextMetrics;
 
     load();
     render();
