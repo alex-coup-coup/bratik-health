@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
+  <defs>
+    <linearGradient id="background" x2="75%" y2="100%">
+      <stop stop-color="#6552d6"/>
+      <stop offset="1" stop-color="#282052"/>
+    </linearGradient>
+    <linearGradient id="moon" x2="70%" y2="100%">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e4d8ff"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#a691ff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#a691ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h180v180H0z"/>
+  <circle cx="82" cy="68" r="77" fill="url(#glow)"/>
+  <path fill="url(#moon)" d="M108 38a52 52 0 1 0 33 73 49 49 0 0 1-33-73Z"/>
+  <path d="M86 96h15l8-14 10 23 8-12h14" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
